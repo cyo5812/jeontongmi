@@ -23,16 +23,22 @@ jobs:
   fetch:
     runs-on: ubuntu-latest
     steps:
-      - name: 늦게 도착한 예비 실행은 건너뜀
+      - uses: actions/checkout@v4
+      - name: 늦게 도착한 예비 실행은 오늘 데이터가 이미 있을 때만 건너뜀
         if: github.event_name == 'schedule'
         run: |
           H=$(TZ=Asia/Seoul date +%H)
+          TODAY=$(TZ=Asia/Seoul date +%F)
+          LAST=$(python3 -c "import json;print(str(json.load(open('data/market.json')).get('updated_at',''))[:10])" 2>/dev/null || echo "")
           if [ "$H" -ge 8 ] && [ "$H" -lt 20 ]; then
-            echo "예약 시각(06:10)보다 늦게 도착($(TZ=Asia/Seoul date +%H:%M) KST): 아침 발행이 이미 전일 종가로 갱신했으므로 건너뜀"
-            echo "SKIP=1" >> "$GITHUB_ENV"
+            if [ "$LAST" = "$TODAY" ]; then
+              echo "예약 시각보다 늦게 도착($(TZ=Asia/Seoul date +%H:%M) KST), 오늘 데이터가 이미 있어 건너뜀"
+              echo "SKIP=1" >> "$GITHUB_ENV"
+            else
+              echo "예약 시각보다 늦게 도착했지만 데이터가 오늘 것이 아니라($LAST) 종가 기준으로 수집"
+              echo "MODE_OVERRIDE=close" >> "$GITHUB_ENV"
+            fi
           fi
-      - uses: actions/checkout@v4
-        if: env.SKIP != '1'
       - uses: actions/setup-python@v5
         if: env.SKIP != '1'
         with:
@@ -42,7 +48,7 @@ jobs:
         env:
           KOBIS_KEY: ${{ secrets.KOBIS_KEY }}
           DART_KEY: ${{ secrets.DART_KEY }}
-          MODE: ${{ github.event.inputs.mode || 'auto' }}
+          MODE: ${{ env.MODE_OVERRIDE || github.event.inputs.mode || 'auto' }}
         run: python3 scripts/fetch_market.py
       - name: 변경분 커밋
         if: env.SKIP != '1'
