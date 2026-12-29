@@ -216,6 +216,9 @@ def company_names():
     return {c["id"]: c.get("short") or c["name"] for c in json.loads(p.read_text(encoding="utf-8")).get("companies", [])}
 
 
+GLOBAL_MIN_FROM = "2026-12-31"
+
+
 def validate(path, glossary):
     errors = []
     try:
@@ -248,6 +251,9 @@ def validate(path, glossary):
     check_movers(d, errors)
     if len(d.get("kr") or []) < 2:
         errors.append("국내 브리핑은 최소 2건")
+    # 2026-12-31 호부터: 글로벌 브리핑 최소 1건(그 전 호는 기록 그대로 둔다)
+    if str(d.get("date", "")) >= GLOBAL_MIN_FROM and len(d.get("global") or []) < 1:
+        errors.append("글로벌 브리핑은 최소 1건(시간이 부족해도 0건으로 내지 않는다)")
     for key in TERM.findall(path.read_text(encoding="utf-8")):
         if key not in glossary:
             errors.append(f"용어 [[{key}|..]]가 data/glossary.json에 없음")
